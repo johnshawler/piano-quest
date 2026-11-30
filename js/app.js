@@ -133,7 +133,7 @@
         '<span class="node-kind">' + KIND[level.kind] + '</span>' +
         '<span class="node-disc">' + (open ? li + 1 : LOCK) + (r.crown ? '<span class="crown c' + r.crown + '">' + CROWN + '</span>' : '') + '</span>' +
         '<span class="node-title">' + esc(level.title) + '</span>' +
-        '<span class="node-stars">' + stars + '</span></button>';
+        '<span class="node-score"><span class="node-stars">' + stars + '</span>' + (r.grade ? '<span class="node-grade">' + r.grade + '%</span>' : '') + '</span></button>';
     }).join('');
     $('#trail').innerHTML =
       '<div class="trail-head"><h2>' + esc(world.land) + '</h2><p>' + esc(world.name) + '. ' + esc(world.blurb) + '</p></div>' +
@@ -160,7 +160,7 @@
   }
 
   /* ================= Play ================= */
-  const play = { wi: 0, li: 0, world: null, level: null, staff: null, mode: 'practice', session: null, beat: null, listen: null, started: false };
+  const play = { wi: 0, li: 0, world: null, level: null, staff: null, mode: 'practice', tempo: 1, session: null, beat: null, listen: null, started: false };
 
   function pitchName(midi, world) {
     const flats = world.accidentals.some(a => a.indexOf('b') > 0);
@@ -183,6 +183,7 @@
     $('#play-chip').textContent = KIND[play.level.kind] + ' ' + (li + 1);
     $('#play-title').textContent = play.level.title;
     $('#play-credit').textContent = (play.level.credit ? play.level.credit + ' · ' : '') + play.level.skill;
+    play.tempo = Math.min(3, Store.rec(play.level.id).crown + 1);   // the next crown to go for
     buildStaff();
     show('play');
     startPractice();
@@ -203,19 +204,21 @@
     play.beat = null;
     play.listen = null;
     $('#btn-listen span').textContent = 'Listen first';
-    $('#btn-listen').classList.remove('on');
-    $$('#beat-group .btn').forEach(b => b.classList.remove('on'));
   }
 
-  function refreshBeatBar() {
+  /* Light up the button for the mode in use and show each tempo's best grade. */
+  function refreshModeBar() {
     const r = Store.rec(play.level.id);
-    const unlocked = r.stars > 0;
-    $('#beat-note').textContent = !unlocked ? 'Finish once to unlock' : r.crown ? 'Best: ' + TEMPO[r.crown].crown + ' crown, ' + (r.grade || 0) + '%' : r.grade ? 'Best grade: ' + r.grade + '%' : 'Play on the beat to win a crown';
-    $$('#beat-group .btn').forEach(b => {
+    $('#btn-listen').classList.toggle('on', play.mode === 'listen');
+    $('#btn-note').classList.toggle('on', play.mode === 'practice');
+    $('#btn-time').classList.toggle('on', play.mode === 'beat');
+    $$('#tempo-group .btn').forEach(b => {
       const t = +b.getAttribute('data-tempo');
+      const best = r.grades ? r.grades[t] : null;
+      b.classList.toggle('on', play.tempo === t);
       b.classList.toggle('won', r.crown >= t);
-      b.setAttribute('aria-disabled', unlocked ? 'false' : 'true');
-      b.style.opacity = unlocked ? '' : '0.45';
+      b.setAttribute('aria-pressed', play.tempo === t);
+      $('small', b).textContent = best != null ? 'best ' + best + '%' : TEMPO[t].bpm + ' bpm';
     });
   }
 
@@ -231,6 +234,7 @@
     playKeys.setFingers(s.fingers && play.level.kind !== 'scale' ? C.handPosition(play.level, play.world) : null);
   }
 
+  /* ----- Note By Note: the music waits for each right note. Nothing is recorded. ----- */
   function startPractice(message) {
     stopModes();
     play.mode = 'practice';
@@ -242,7 +246,7 @@
     if (Store.settings.hints === 'always') playKeys.hint(play.session.current().midi);
     coach(message || play.level.tip);
     updateMeters();
-    refreshBeatBar();
+    refreshModeBar();
   }
 
   function practicePress(midi) {
@@ -274,11 +278,9 @@
 
   function finishPractice() {
     const s = play.session;
-    const res = Store.commitPractice(play.wi, play.li, { notes: s.total, slips: s.slips, bestCombo: s.bestCombo });
-    coach('Finished!', 'good');
-    refreshBeatBar();
-    Audio.fanfare(res.stars);
-    setTimeout(() => { if (screen === 'play') showPracticeResult(res, s); }, 650);
+    coach('You reached the end. Play in Time when you are ready to be graded.', 'good');
+    Audio.fanfare(1);
+    setTimeout(() => { if (screen === 'play' && play.session === s && play.mode === 'practice') showPracticeResult(s); }, 650);
   }
 
   /* ----- Listen: the game plays the exercise while the keys light up ----- */
@@ -290,8 +292,8 @@
     play.staff.clearMarks();
     playKeys.setFingers(null);
     $('#btn-listen span').textContent = 'Stop';
-    $('#btn-listen').classList.add('on');
     coach('Listen and watch which keys go down. Then it is your turn.');
+    refreshModeBar();
   }
 
   function frameListen() {
@@ -310,22 +312,21 @@
       play.staff.mark(n.index, 'done');
       L.sounding.push({ midi: n.midi, off: n.start + n.dur * 0.88 });
     }
-    if (beat >= play.staff.parsed.totalBeats + 0.4) startPractice('Your turn. Play it at your own pace.');
+    if (beat >= play.staff.parsed.totalBeats + 0.4) startPractice('Your turn. Go Note By Note at your own pace, or Play in Time for a grade.');
   }
 
-  /* ----- Beat Challenge ----- */
+  /* ----- Play in Time: the metronome sets the pace. This is the run that is recorded. ----- */
   function startBeat(tempo) {
-    if (Store.rec(play.level.id).stars === 0) { toast('Finish the exercise once at your own pace to unlock the Beat Challenge.'); return; }
     stopModes();
     play.mode = 'beat';
+    play.tempo = tempo;
     const parsed = play.staff.parsed;
     const session = new PA.BeatSession(parsed, TEMPO[tempo].bpm, { anyOctave: Store.settings.anyOctave });
     const countIn = parsed.beatsPerBar;
     play.beat = { session, tempo, countIn, t0: now() + 0.4 + countIn * session.beatLen, nextClick: -countIn, done: false };
     play.staff.clearMarks();
     playKeys.setFingers(null);
-    refreshBeatBar();
-    $$('#beat-group .btn').forEach(b => b.classList.toggle('on', +b.getAttribute('data-tempo') === tempo));
+    refreshModeBar();
     coach(TEMPO[tempo].name + ' tempo, ' + TEMPO[tempo].bpm + ' beats a minute. Hear the count-in, then play each note as it reaches the line.');
     $('#meter-count').textContent = '0 / ' + session.total + ' on the beat';
     $('#meter-streak').textContent = '';
@@ -365,21 +366,22 @@
 
   function finishBeat() {
     const B = play.beat, S = B.session;
-    const res = Store.commitBeat(play.wi, play.li, { notes: S.total, hits: S.hits, extras: S.extras, tempo: B.tempo });
-    if (res.won) Audio.fanfare(B.tempo);
-    refreshBeatBar();
-    $$('#beat-group .btn').forEach(b => b.classList.toggle('on', false));
-    setTimeout(() => { if (screen === 'play') showBeatResult(res, S, B.tempo); }, 500);
+    const res = Store.commitTimed(play.wi, play.li, { notes: S.total, hits: S.hits, extras: S.extras, bestCombo: S.bestCombo, tempo: B.tempo });
+    if (res.stars) Audio.fanfare(res.stars);
+    refreshModeBar();
+    setTimeout(() => { if (screen === 'play' && play.beat === B) showBeatResult(res, S, B.tempo); }, 500);
   }
 
   /* ----- Results ----- */
   function rewardMarkup(res) {
-    let s = '<div class="xp-list">' + res.parts.map(p => '<div><span>' + esc(p.label) + '</span><span>+' + p.xp + ' XP</span></div>').join('') +
-      '<div class="total"><span>Total</span><span>+' + res.xp + ' XP</span></div></div>';
+    let s = '';
+    if (res.parts.length) {
+      s += '<div class="xp-list">' + res.parts.map(p => '<div><span>' + esc(p.label) + '</span><span>+' + p.xp + ' XP</span></div>').join('') +
+        '<div class="total"><span>Total</span><span>+' + res.xp + ' XP</span></div></div>';
+    }
     const news = [];
     if (res.rankUp) news.push(['⬆️', 'Rank ' + res.rankUp.number + ': ' + res.rankUp.title]);
     if (res.opened) news.push(['🔓', res.opened.type === 'world' ? res.opened.name + ' is now open!' : 'New exercise open: ' + res.opened.name]);
-    if (res.firstClear) news.push(['🥁', 'Beat Challenge unlocked for this exercise']);
     if (res.goalHit) news.push(['🎯', 'Daily goal reached: ' + Store.DAILY_GOAL + ' exercises today']);
     res.badges.forEach(b => news.push([b.icon, 'Badge earned: ' + b.name]));
     if (news.length) s += '<div class="news">' + news.map(n => '<div><span>' + n[0] + '</span>' + esc(n[1]) + '</div>').join('') + '</div>';
@@ -393,42 +395,37 @@
     return null;
   }
 
-  function resultActions(extra) {
-    const next = nextOpen();
-    return '<div class="modal-actions">' + extra +
-      (next ? '<button class="btn" data-act="map">Map</button><button class="btn primary" data-act="next">Next exercise</button>'
-        : '<button class="btn primary" data-act="map">Back to the map</button>') + '</div>';
-  }
-
-  function showPracticeResult(res, s) {
+  /* Note By Note ends with a short summary only: it is practice, not a score. */
+  function showPracticeResult(s) {
     const clean = s.total - s.slips;
-    const title = res.stars === 3 ? (s.slips === 0 ? 'Flawless!' : 'Brilliant!') : res.stars === 2 ? 'Well played!' : 'Finished!';
-    const allow3 = Math.ceil(s.total * 0.05), allow2 = Math.ceil(s.total * 0.2);
-    const tip = res.stars === 3 ? '' : res.stars === 2
-      ? 'For three stars, slip on no more than ' + allow3 + (allow3 === 1 ? ' note.' : ' notes.')
-      : 'For two stars, slip on no more than ' + allow2 + ' notes. There is no rush: slower is cleaner.';
-    const r = Store.rec(play.level.id);
     openModal(
-      '<div class="result"><h2>' + title + '</h2><p class="sub">' + clean + ' of ' + s.total + ' notes right the first time</p>' +
-      '<div class="big-stars">' + [1, 2, 3].map(n => STAR.replace('<svg', '<svg' + (res.stars >= n ? ' class="got"' : ''))).join('') + '</div>' +
-      (tip ? '<p class="note-line">' + tip + '</p>' : '') + rewardMarkup(res) + '</div>' +
-      resultActions('<button class="btn" data-act="again">Play again</button>' + (r.crown < 3 ? '<button class="btn" data-act="beat" data-tempo="' + Math.min(3, r.crown + 1) + '">Beat Challenge</button>' : '')),
+      '<div class="result"><h2>' + (s.slips === 0 ? 'Every note right!' : 'You reached the end!') + '</h2>' +
+      '<p class="sub">' + clean + ' of ' + s.total + ' notes right the first time</p>' +
+      '<p class="note-line">Note By Note is for learning the notes, so nothing is recorded.<br>Play in Time to earn your grade, stars and crowns.</p></div>' +
+      '<div class="modal-actions"><button class="btn" data-act="map">Map</button><button class="btn" data-act="again">Note By Note again</button>' +
+      '<button class="btn primary" data-act="beat" data-tempo="' + play.tempo + '">Play in Time</button></div>',
       { sticky: true });
   }
 
   function showBeatResult(res, S, tempo) {
     const T = TEMPO[tempo];
-    const title = res.newCrown ? T.crown + ' crown!' : res.won ? 'Right on the beat!' : 'Nearly there';
-    const tip = res.won ? (tempo < 3 ? 'Ready for the ' + TEMPO[tempo + 1].name.toLowerCase() + ' tempo?' : 'That is the fastest tempo. Superb.')
-      : 'A crown needs a grade of 80% or more. ' + (tempo > 1 ? 'Try a slower tempo, or practice once more at your own pace.' : 'Practice once more at your own pace, then try again.');
+    const title = res.newCrown ? T.crown + ' crown!' : res.stars === 3 ? 'Brilliant!' : res.stars === 2 ? 'Right on the beat!' : res.stars === 1 ? 'Well played!' : 'Nearly there';
+    const tip = res.stars === 0 ? 'The first star needs 60%. ' + (tempo > 1 ? 'Try a slower tempo, or go Note By Note once more.' : 'Go Note By Note once more, then try again.')
+      : res.stars === 1 ? 'Two stars and the ' + T.crown.toLowerCase() + ' crown need 80%.'
+      : res.stars === 2 ? 'Three stars need 95%.'
+      : tempo < 3 ? 'Ready for the ' + TEMPO[tempo + 1].name.toLowerCase() + ' tempo?' : 'Top marks at the fastest tempo. Superb.';
+    const next = nextOpen();
     openModal(
       '<div class="result"><h2>' + title + '</h2><p class="sub">' + S.hits + ' of ' + S.total + ' notes on the beat at ' + T.bpm + ' beats a minute' +
       (S.extras ? ', ' + S.extras + (S.extras === 1 ? ' stray note' : ' stray notes') : '') + '</p>' +
+      '<div class="big-stars compact">' + [1, 2, 3].map(n => STAR.replace('<svg', '<svg' + (res.stars >= n ? ' class="got"' : ''))).join('') + '</div>' +
       '<div class="grade-row"><div class="big-crown' + (res.won ? ' won c' + tempo : '') + '">' + CROWN + '</div>' +
       '<div class="grade"><b>' + res.grade + '%</b><small>' + (res.newBest ? 'New best grade' : res.bestGrade > res.grade ? 'Your best: ' + res.bestGrade + '%' : 'Grade') + '</small></div></div>' +
       '<p class="note-line">' + tip + '</p>' + rewardMarkup(res) + '</div>' +
-      resultActions('<button class="btn" data-act="beat" data-tempo="' + tempo + '">Try again</button>' +
-        (res.won && tempo < 3 ? '<button class="btn" data-act="beat" data-tempo="' + (tempo + 1) + '">' + TEMPO[tempo + 1].name + ' tempo</button>' : '<button class="btn" data-act="again">Practice</button>')),
+      '<div class="modal-actions"><button class="btn" data-act="beat" data-tempo="' + tempo + '">Try again</button>' +
+      (res.won && tempo < 3 ? '<button class="btn" data-act="beat" data-tempo="' + (tempo + 1) + '">' + TEMPO[tempo + 1].name + ' tempo</button>' : '<button class="btn" data-act="again">Note By Note</button>') +
+      (next ? '<button class="btn" data-act="map">Map</button><button class="btn primary" data-act="next">Next exercise</button>'
+        : '<button class="btn primary" data-act="map">Back to the map</button>') + '</div>',
       { sticky: true });
   }
 
@@ -481,7 +478,7 @@
       sw('noteNames', 'Letter names under the notes', 'A reading aid. Try switching it off once a key feels familiar.') +
       '<div class="set-row"><div><b>Show me the key</b><small>A dot marks the key to play.</small></div><div class="seg" data-seg="hints">' +
       [['always', 'Always'], ['mistake', 'After a slip'], ['never', 'Never']].map(o => '<button data-val="' + o[0] + '"' + (s.hints === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>').join('') + '</div></div>' +
-      sw('click', 'Metronome in the Beat Challenge', 'The count-in always clicks.') +
+      sw('click', 'Metronome in Play in Time', 'The count-in always clicks.') +
       '<div class="set-section">MIDI keyboard</div>' +
       '<div class="set-row"><div><b id="set-midi">' + esc(Midi.label()) + '</b><small>' + midiHelp() + '</small></div></div>' +
       sw('anyOctave', 'Accept any octave', 'Useful for small MIDI keyboards: a C counts wherever you play it.') +
@@ -571,8 +568,15 @@
     $('#play-back').addEventListener('click', backToMap);
     $('#free-back').addEventListener('click', () => { Audio.allOff(); show('map'); renderMap(); });
     $('#btn-listen').addEventListener('click', () => { Audio.unlock(); if (play.mode === 'listen') startPractice(); else startListen(); });
-    $('#btn-restart').addEventListener('click', () => { Audio.unlock(); startPractice(); });
-    $('#beat-group').addEventListener('click', e => { const b = e.target.closest('[data-tempo]'); if (b) { Audio.unlock(); startBeat(+b.getAttribute('data-tempo')); } });
+    $('#btn-note').addEventListener('click', () => { Audio.unlock(); startPractice(); });
+    $('#btn-time').addEventListener('click', () => { Audio.unlock(); startBeat(play.tempo); });
+    $('#tempo-group').addEventListener('click', e => {
+      const b = e.target.closest('[data-tempo]');
+      if (!b) return;
+      Audio.unlock();
+      play.tempo = +b.getAttribute('data-tempo');
+      if (play.mode === 'beat') startBeat(play.tempo); else refreshModeBar();
+    });
 
     $('#overlay').addEventListener('click', e => {
       if (e.target.id === 'overlay') { if (modalDismissable) { closeModal(); settingsClosed(); } return; }

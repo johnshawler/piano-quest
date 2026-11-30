@@ -1,7 +1,7 @@
 /* Piano Quest — the rules of a run, kept free of any drawing code.
  *
- * PracticeSession: self-paced. The music waits for the right note.
- * BeatSession:     the Beat Challenge. Notes must land on the beat.
+ * PracticeSession: Note By Note. The music waits for the right note.
+ * BeatSession:     Play in Time. Notes must land on the beat.
  */
 (function (root) {
   'use strict';
@@ -52,6 +52,8 @@
     this.perfects = 0;
     this.misses = 0;
     this.extras = 0;
+    this.combo = 0;
+    this.bestCombo = 0;
     this.beatLen = beatLen;
     this.window = windowSec;
     this.endBeat = parsed.totalBeats;
@@ -64,11 +66,13 @@
         if (gap < -windowSec) break;
         if (Math.abs(gap) <= windowSec && matches(midi, notes[i].midi, anyOctave) && Math.abs(gap) < bestGap) { best = i; bestGap = Math.abs(gap); }
       }
-      if (best < 0) { this.extras++; return { type: 'extra' }; }
+      if (best < 0) { this.extras++; this.combo = 0; return { type: 'extra' }; }
       const gap = now - notes[best].start * beatLen;
       const quality = Math.abs(gap) <= 0.09 ? 'perfect' : gap < 0 ? 'early' : 'late';
       judged[best] = quality;
       this.hits++;
+      this.combo++;
+      this.bestCombo = Math.max(this.bestCombo, this.combo);
       if (quality === 'perfect') this.perfects++;
       return { type: 'hit', note: notes[best], quality };
     };
@@ -77,7 +81,7 @@
       const missed = [];
       for (let i = 0; i < notes.length; i++) {
         if (judged[i]) continue;
-        if (now - notes[i].start * beatLen > windowSec) { judged[i] = 'miss'; this.misses++; missed.push(notes[i]); }
+        if (now - notes[i].start * beatLen > windowSec) { judged[i] = 'miss'; this.misses++; this.combo = 0; missed.push(notes[i]); }
         else break;
       }
       return missed;

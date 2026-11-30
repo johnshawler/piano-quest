@@ -1,12 +1,14 @@
 /* Piano Quest — saved progress and the reward system.
  *
  * Progress is self-paced: nothing is ever lost and nothing times out.
- *   Stars   1 for finishing an exercise, 2 and 3 for cleaner playing.
- *   Crowns  from the optional Beat Challenge: bronze, silver, gold by tempo.
- *           Every timed run gets a percentage grade; 80% or more wins the crown.
- *   XP      for every finished run, with bonuses for new stars and crowns.
- *   Streak  days in a row with at least one finished exercise.
- *   Goal    three finished exercises a day.
+ * Only Play in Time runs are recorded; Note By Note is practice.
+ *   Grade   the percentage of notes played in time, kept as a best per tempo.
+ *   Stars   from the best grade: 60% one star, 80% two, 95% three.
+ *           One star opens the next exercise.
+ *   Crowns  80% or more at the slow, steady, quick tempo: bronze, silver, gold.
+ *   XP      for every run that earns a star, with bonuses for new stars and crowns.
+ *   Streak  days in a row with at least one such run.
+ *   Goal    three such runs a day.
  *   Badges  milestones across all of the above.
  */
 (function (root) {
@@ -22,11 +24,11 @@
   ];
 
   const BADGES = [
-    { id: 'first', icon: '🎹', name: 'First Steps', how: 'Finish your first exercise.' },
-    { id: 'flawless', icon: '✨', name: 'Clean Hands', how: 'Finish an exercise without a single slip.' },
-    { id: 'combo30', icon: '🔥', name: 'On a Roll', how: 'Play 30 right notes in a row.' },
-    { id: 'notes500', icon: '🎵', name: '500 Notes', how: 'Play 500 right notes in total.' },
-    { id: 'notes2500', icon: '🎶', name: '2,500 Notes', how: 'Play 2,500 right notes in total.' },
+    { id: 'first', icon: '🎹', name: 'First Steps', how: 'Earn your first star in Play in Time.' },
+    { id: 'flawless', icon: '✨', name: 'Clean Hands', how: 'Score 100% in Play in Time.' },
+    { id: 'combo30', icon: '🔥', name: 'On a Roll', how: 'Play 30 notes in a row on the beat.' },
+    { id: 'notes500', icon: '🎵', name: '500 Notes', how: 'Play 500 notes on the beat in total.' },
+    { id: 'notes2500', icon: '🎶', name: '2,500 Notes', how: 'Play 2,500 notes on the beat in total.' },
     { id: 'world-C', icon: '🌅', name: 'Meadow Walker', how: 'Finish every exercise in C major.' },
     { id: 'world-F', icon: '🌿', name: 'Forest Ranger', how: 'Finish every exercise in F major.' },
     { id: 'world-G', icon: '🧊', name: 'Lake Skater', how: 'Finish every exercise in G major.' },
@@ -37,7 +39,7 @@
     { id: 'stars-G', icon: '⭐', name: 'G Major Master', how: 'Earn three stars on every G major exercise.' },
     { id: 'stars-Bb', icon: '⭐', name: 'B♭ Major Master', how: 'Earn three stars on every B♭ major exercise.' },
     { id: 'scales', icon: '🪜', name: 'Scale Summit', how: 'Earn three stars on all four scale climbs.' },
-    { id: 'crown1', icon: '👑', name: 'Steady Beat', how: 'Win your first crown in a Beat Challenge.' },
+    { id: 'crown1', icon: '👑', name: 'Steady Beat', how: 'Win your first crown in Play in Time.' },
     { id: 'crown10', icon: '🥁', name: 'Crown Collector', how: 'Win crowns on 10 different exercises.' },
     { id: 'gold', icon: '🏆', name: 'Gold Tempo', how: 'Win a gold crown at the fast tempo.' },
     { id: 'streak3', icon: '📅', name: 'Three in a Row', how: 'Practice three days in a row.' },
@@ -95,7 +97,7 @@
   }
 
   function rec(id) {
-    return state.levels[id] || { stars: 0, crown: 0, bestAcc: 0, plays: 0 };
+    return state.levels[id] || { stars: 0, crown: 0, grade: 0, plays: 0 };
   }
   function writeRec(id, r) { state.levels[id] = r; }
 
@@ -134,11 +136,7 @@
     return { index: i, number: i + 1, title: RANKS[i][1], floor, next, progress: next ? (x - floor) / (next - floor) : 1 };
   }
 
-  function starsFor(noteCount, slips) {
-    if (slips <= Math.ceil(noteCount * 0.05)) return 3;
-    if (slips <= Math.ceil(noteCount * 0.2)) return 2;
-    return 1;
-  }
+  function starsForGrade(grade) { return grade >= 95 ? 3 : grade >= 80 ? 2 : grade >= 60 ? 1 : 0; }
 
   function award(id, list) {
     if (state.badges[id]) return;
@@ -192,63 +190,59 @@
     return Object.assign({ xp, parts, badges, rankUp: after.index > before.index ? after : null }, extra);
   }
 
-  /* Record a finished self-paced run. result: { notes, slips, bestCombo } */
-  function commitPractice(wi, li, result) {
+  /* Record a finished Play in Time run. result: { notes, hits, extras, bestCombo, tempo (1-3) }
+   * This is the only thing that is ever recorded: Note By Note is practice.
+   * The grade is the share of notes played in time, less half a note per stray key.
+   * A run counts (XP, streak, daily goal) once it earns a star. */
+  function commitTimed(wi, li, result) {
     const world = worlds()[wi], level = world.levels[li];
     const worldWasDone = worldDone(world);
     const r = Object.assign({}, rec(level.id));
-    const stars = starsFor(result.notes, result.slips);
-    const accuracy = result.notes ? (result.notes - result.slips) / result.notes : 0;
-    const parts = [{ label: 'Exercise finished', xp: 10 + stars * 5 }];
-    const newStars = Math.max(0, stars - r.stars);
-    if (newStars) parts.push({ label: newStars === 1 ? 'New star' : newStars + ' new stars', xp: newStars * 20 });
-    const firstClear = r.stars === 0;
-    r.stars = Math.max(r.stars, stars);
-    r.bestAcc = Math.max(r.bestAcc, accuracy);
-    r.plays++;
-    writeRec(level.id, r);
-    state.stats.notes += result.notes;
-    state.stats.bestCombo = Math.max(state.stats.bestCombo, result.bestCombo || 0);
-    const badges = [];
-    if (result.slips === 0) award('flawless', badges);
-    const goalHit = finishRun(parts, badges);
-    let opened = null;
-    if (firstClear) {
-      if (li + 1 < world.levels.length) opened = { type: 'level', wi, li: li + 1, name: world.levels[li + 1].title };
-      else if (wi + 1 < worlds().length) opened = { type: 'world', wi: wi + 1, li: 0, name: worlds()[wi + 1].name };
-    }
-    if (!worldWasDone && worldDone(world)) parts.push({ label: world.name + ' complete', xp: 50 });
-    return settle(parts, badges, { stars, newStars, accuracy, goalHit, opened, firstClear });
-  }
-
-  /* Record a finished Beat Challenge. result: { notes, hits, extras, tempo (1-3) } */
-  function commitBeat(wi, li, result) {
-    const level = worlds()[wi].levels[li];
-    const r = Object.assign({}, rec(level.id));
     const score = result.notes ? Math.max(0, result.hits - 0.5 * result.extras) / result.notes : 0;
-    const grade = Math.floor(score * 100 + 1e-9);   // the percentage shown to the player
-    const won = score >= 0.8;
+    const grade = Math.floor(score * 100 + 1e-9);
+    const stars = starsForGrade(grade);
+    const won = grade >= 80;
     const bestBefore = r.grade || 0;
     r.grade = Math.max(bestBefore, grade);
-    const parts = [{ label: 'Beat Challenge played', xp: 10 }];
-    let newCrown = 0;
-    if (won && result.tempo > r.crown) {
-      newCrown = result.tempo;
-      parts.push({ label: ['', 'Bronze crown', 'Silver crown', 'Gold crown'][result.tempo], xp: 30 * (result.tempo - r.crown) });
-      r.crown = result.tempo;
-    }
+    r.grades = Object.assign({}, r.grades);
+    r.grades[result.tempo] = Math.max(r.grades[result.tempo] || 0, grade);
     r.plays++;
+    const firstClear = r.stars === 0 && stars > 0;
+    const newStars = Math.max(0, stars - r.stars);
+    const parts = [], badges = [];
+    let newCrown = 0;
+    if (stars > 0) {
+      parts.push({ label: 'Played in time', xp: 10 + stars * 5 });
+      if (newStars) parts.push({ label: newStars === 1 ? 'New star' : newStars + ' new stars', xp: newStars * 20 });
+      if (won && result.tempo > r.crown) {
+        newCrown = result.tempo;
+        parts.push({ label: ['', 'Bronze crown', 'Silver crown', 'Gold crown'][result.tempo], xp: 30 * (result.tempo - r.crown) });
+        r.crown = result.tempo;
+      }
+      r.stars = Math.max(r.stars, stars);
+    }
     writeRec(level.id, r);
-    state.stats.notes += result.hits;
-    const badges = [];
-    const goalHit = finishRun(parts, badges);
-    return settle(parts, badges, { score, grade, bestGrade: r.grade, newBest: grade > bestBefore && bestBefore > 0, won, newCrown, crown: r.crown, goalHit });
+    let goalHit = false, opened = null;
+    if (stars > 0) {
+      state.stats.notes += result.hits;
+      state.stats.bestCombo = Math.max(state.stats.bestCombo, result.bestCombo || 0);
+      if (grade === 100) award('flawless', badges);
+      goalHit = finishRun(parts, badges);
+      if (firstClear) {
+        if (li + 1 < world.levels.length) opened = { type: 'level', wi, li: li + 1, name: world.levels[li + 1].title };
+        else if (wi + 1 < worlds().length) opened = { type: 'world', wi: wi + 1, li: 0, name: worlds()[wi + 1].name };
+      }
+      if (!worldWasDone && worldDone(world)) parts.push({ label: world.name + ' complete', xp: 50 });
+    } else {
+      save();
+    }
+    return settle(parts, badges, { grade, stars, newStars, bestGrade: r.grade, newBest: grade > bestBefore && bestBefore > 0, won, newCrown, crown: r.crown, goalHit, opened });
   }
 
   PA.Store = {
     load, save, reset, rec, rank, today,
     worldStars, worldCrowns, worldDone, totalStars, maxStars,
-    isWorldOpen, isLevelOpen, frontier, starsFor, commitPractice, commitBeat,
+    isWorldOpen, isLevelOpen, frontier, starsForGrade, commitTimed,
     BADGES, DAILY_GOAL,
     get state() { return state; },
     get settings() { return state.settings; },

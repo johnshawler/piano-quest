@@ -27,24 +27,30 @@ Each land follows the same progression, so a new key always feels familiar:
 5. **Scale Climb**: the full one-octave scale with correct fingering.
 6. **Key Quest**: a finale that opens the next land.
 
-## Playing at your own pace
+## Two ways to play
 
-- **Practice** is the default. The music waits for you: play the right note and the
+Every exercise has two buttons:
+
+- **Note By Note** is for learning. The music waits for you: play the right note and the
   staff moves on. A wrong key never ends anything; the game tells you which way to look.
-- **Listen first** plays the exercise and lights the keys.
-- **Beat Challenge** (optional, unlocked by finishing an exercise once) adds a
-  metronome at three tempos: Slow 56, Steady 72, Quick 92 beats a minute.
+  Nothing from Note By Note is recorded.
+- **Play in Time** is the graded run. A metronome counts you in and the music moves at
+  the tempo you choose: Slow 56, Steady 72 or Quick 92 beats a minute. Each run ends with
+  a percentage grade, and only these runs are recorded.
+
+**Listen first** plays the exercise and lights the keys.
 
 ### Rewards
 
 | Reward | How it is earned |
 | --- | --- |
-| Stars (1 to 3) | 1 for finishing, 2 and 3 for fewer slips. One star opens the next exercise. |
-| Crowns | Every Beat Challenge run gets a percentage grade. 80% or more wins the crown for that tempo: bronze, silver, gold at slow, steady, quick. |
-| XP and ranks | Every finished run earns XP, with bonuses for new stars and crowns. Ten ranks, from Curious Beginner to Maestro. |
-| Day streak | Days in a row with at least one finished exercise. |
-| Daily goal | Three finished exercises a day. |
-| Badges | 21 milestones: first exercise, flawless runs, each key finished, each key mastered, crowns, streaks. |
+| Grade | The percentage of notes played in time, less half a note for each stray key. The best grade is kept for each tempo. |
+| Stars (1 to 3) | From the grade: 60% for one star, 80% for two, 95% for three. One star opens the next exercise. |
+| Crowns | 80% or more at the slow, steady, quick tempo: bronze, silver, gold. |
+| XP and ranks | Every run that earns a star gives XP, with bonuses for new stars and crowns. Ten ranks, from Curious Beginner to Maestro. |
+| Day streak | Days in a row with at least one run that earns a star. |
+| Daily goal | Three such runs a day. |
+| Badges | 21 milestones: first star, a 100% run, each key finished, each key mastered, crowns, streaks. |
 
 Nothing is ever taken away, nothing times out, and every exercise can be replayed for a
 better result. Progress is saved on the device (browser local storage).
@@ -107,8 +113,8 @@ index.html            page shell: map, play screen, free play
 css/style.css         all styling; one 1024 x 768 stage scaled to fit
 js/curriculum.js      the 34 exercises and the music notation parser
 js/staff.js           SVG notation: scrolling staff, beams, rests, key signatures
-js/session.js         the rules: self-paced practice and the Beat Challenge
-js/store.js           saved progress, stars, crowns, XP, streak, badges
+js/session.js         the rules: Note By Note and Play in Time
+js/store.js           saved progress: grades, stars, crowns, XP, streak, badges
 js/input.js           on-screen keyboard, Web MIDI, computer keyboard
 js/audio.js           synthesised piano and sound cues (Web Audio, no samples)
 js/app.js             screens and game flow
