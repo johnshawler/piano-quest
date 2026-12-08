@@ -35,9 +35,163 @@
     wakeLock(name !== 'map');
   }
 
+  /* ---------- Scenery: each key is a land with its own sky ---------- */
+  const calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const LANDS = {
+    C: { bright: '#ffb347', sky: ['#1a1246', '#7b2a63', '#ff8a3c'], layers: ['#6a2a5c', '#431d50', '#1d1034'], stars: 26 },
+    F: { bright: '#3fd6c6', sky: ['#031a24', '#07434c', '#1f9c8c'], layers: ['#0b4a4c', '#07323a', '#041b24'], stars: 60 },
+    G: { bright: '#6db6ff', sky: ['#040a2c', '#0e2f7c', '#4aa3f0'], layers: ['#3f72c8', '#1d438e', '#0a1b4a'], stars: 70 },
+    Bb: { bright: '#c79bff', sky: ['#090420', '#35146c', '#b655c8'], layers: ['#55299c', '#2e1566', '#130930'], stars: 90 },
+  };
+  function seeded(seed) {
+    let a = seed >>> 0;
+    return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  /* A skyline across the stage: rolling hills, or sharp peaks when jagged. */
+  function ridge(rnd, y, amp, step, jagged) {
+    const pts = [];
+    for (let x = -step; x <= 1024 + step; x += step) pts.push([x, y - rnd() * amp]);
+    let d = 'M' + pts[0][0] + ' ' + pts[0][1].toFixed(1);
+    for (let i = 1; i < pts.length; i++) {
+      if (jagged) d += ' L' + pts[i][0] + ' ' + pts[i][1].toFixed(1);
+      else { const mx = (pts[i - 1][0] + pts[i][0]) / 2, my = (pts[i - 1][1] + pts[i][1]) / 2; d += ' Q' + pts[i - 1][0] + ' ' + pts[i - 1][1].toFixed(1) + ' ' + mx + ' ' + my.toFixed(1); }
+    }
+    return d + ' L1060 800 L-40 800 Z';
+  }
+  function pines(rnd, y, min, max, gap) {
+    let d = '';
+    for (let x = -10; x < 1040; x += gap * (0.7 + rnd() * 0.6)) {
+      const h = min + rnd() * (max - min), w = h * 0.3, b = y + rnd() * 14;
+      d += 'M' + (x - w).toFixed(1) + ' ' + b.toFixed(1) + ' L' + x.toFixed(1) + ' ' + (b - h).toFixed(1) + ' L' + (x + w).toFixed(1) + ' ' + b.toFixed(1) + ' Z ';
+    }
+    return d + 'M-40 ' + (y + 6) + ' H1060 V800 H-40 Z';
+  }
+  function sceneMarkup(id) {
+    const L = LANDS[id], rnd = seeded(id.charCodeAt(0) * 7919 + id.length);
+    const cls = ['tw', 'tw b', 'tw c', '', ''];
+    let stars = '';
+    for (let i = 0; i < L.stars; i++) {
+      const r = 0.6 + rnd() * 1.5;
+      stars += '<circle class="' + cls[i % 5] + '" cx="' + (rnd() * 1024).toFixed(0) + '" cy="' + (rnd() * 330).toFixed(0) + '" r="' + r.toFixed(1) + '" opacity="' + (0.45 + rnd() * 0.55).toFixed(2) + '"/>';
+    }
+    let s = '<svg viewBox="0 0 1024 768" preserveAspectRatio="none"><defs>' +
+      '<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + L.sky[0] + '"/><stop offset="0.3" stop-color="' + L.sky[1] + '"/><stop offset="0.47" stop-color="' + L.sky[2] + '"/></linearGradient>' +
+      '<radialGradient id="glow"><stop offset="0" stop-color="#fff" stop-opacity="0.9"/><stop offset="0.35" stop-color="' + L.bright + '" stop-opacity="0.55"/><stop offset="1" stop-color="' + L.bright + '" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="mist" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + L.sky[2] + '" stop-opacity="0.35"/><stop offset="1" stop-color="' + L.sky[2] + '" stop-opacity="0"/></linearGradient></defs>' +
+      '<rect width="1024" height="768" fill="url(#sky)"/><g fill="#fff">' + stars + '</g>';
+    if (id === 'C') {
+      let rays = '';
+      for (let i = 0; i < 12; i++) rays += '<path d="M0 0 L' + (460 * Math.cos(i * Math.PI / 6 - 0.06)).toFixed(0) + ' ' + (460 * Math.sin(i * Math.PI / 6 - 0.06)).toFixed(0) + ' L' + (460 * Math.cos(i * Math.PI / 6 + 0.06)).toFixed(0) + ' ' + (460 * Math.sin(i * Math.PI / 6 + 0.06)).toFixed(0) + ' Z"/>';
+      s += '<g transform="translate(800 338)"><g class="rays" fill="#ffd27a" opacity="0.16">' + rays + '</g></g>' +
+        '<circle cx="800" cy="338" r="210" fill="url(#glow)"/><circle cx="800" cy="338" r="56" fill="#fff0b8"/>' +
+        '<path fill="' + L.layers[0] + '" d="' + ridge(rnd, 356, 34, 120) + '"/><rect y="340" width="1024" height="140" fill="url(#mist)"/>' +
+        '<path fill="' + L.layers[1] + '" d="' + ridge(rnd, 470, 44, 150) + '"/><path fill="' + L.layers[2] + '" d="' + ridge(rnd, 610, 50, 190) + '"/>';
+    } else if (id === 'F') {
+      let flies = '';
+      for (let i = 0; i < 26; i++) flies += '<circle class="' + cls[i % 3] + '" cx="' + (rnd() * 1024).toFixed(0) + '" cy="' + (360 + rnd() * 380).toFixed(0) + '" r="' + (1.6 + rnd() * 1.8).toFixed(1) + '"/>';
+      s += '<circle cx="846" cy="292" r="130" fill="url(#glow)" opacity="0.7"/><circle cx="846" cy="292" r="34" fill="#eafff6"/>' +
+        '<path fill="' + L.layers[0] + '" d="' + pines(rnd, 372, 40, 92, 30) + '"/><rect y="350" width="1024" height="150" fill="url(#mist)"/>' +
+        '<path fill="' + L.layers[1] + '" d="' + pines(rnd, 492, 60, 130, 44) + '"/><path fill="' + L.layers[2] + '" d="' + pines(rnd, 640, 80, 170, 64) + '"/>' +
+        '<g class="drift" fill="#e8ff7a">' + flies + '</g>';
+    } else if (id === 'G') {
+      const far = ridge(rnd, 372, 120, 74, true);
+      s += '<g fill="none" stroke-linecap="round" opacity="0.5"><path class="sway" stroke="#53ffc0" stroke-width="30" d="M-60 300 C200 190 380 330 620 240 S940 210 1090 280" style="filter:blur(14px)"/>' +
+        '<path class="sway b" stroke="#7ad7ff" stroke-width="22" d="M-60 250 C240 300 420 200 700 280 S960 300 1090 230" style="filter:blur(12px)"/></g>' +
+        '<path fill="' + L.layers[0] + '" d="' + far + '"/><path fill="#dff1ff" opacity="0.5" d="' + far + '" clip-path="inset(0 0 66% 0)"/>' +
+        '<rect y="352" width="1024" height="150" fill="url(#mist)"/><path fill="' + L.layers[1] + '" d="' + ridge(rnd, 468, 92, 96, true) + '"/>' +
+        '<rect y="520" width="1024" height="100" fill="#2f6fd0" opacity="0.5"/>' +
+        '<g stroke="#bfe2ff" stroke-width="2" stroke-linecap="round" opacity="0.45"><path d="M120 548h90M420 562h140M700 544h110M260 590h120M610 598h90M860 580h80"/></g>' +
+        '<path fill="' + L.layers[2] + '" d="' + ridge(rnd, 640, 34, 170) + '"/>';
+    } else {
+      s += '<circle cx="840" cy="286" r="140" fill="url(#glow)" opacity="0.6"/>' +
+        '<path fill="#fdf3ff" d="M866 250a44 44 0 1 0 14 74a36 36 0 1 1 -14 -74z"/>' +
+        '<path fill="' + L.layers[0] + '" d="' + ridge(rnd, 378, 132, 68, true) + '"/><rect y="352" width="1024" height="150" fill="url(#mist)"/>' +
+        '<path fill="' + L.layers[1] + '" d="' + ridge(rnd, 480, 96, 104, true) + '"/>' +
+        '<path fill="' + L.layers[1] + '" d="M196 420v-70h10v-14h8v14h12v-40h10v-18l9-14 9 14v18h10v40h12v-14h8v14h10v70z"/>' +
+        '<g fill="#ffd98a"><rect class="tw" x="238" y="322" width="5" height="9"/><rect class="tw b" x="250" y="344" width="5" height="9"/><rect class="tw c" x="222" y="376" width="5" height="9"/></g>' +
+        '<path fill="' + L.layers[2] + '" d="' + ridge(rnd, 628, 60, 150, true) + '"/>';
+    }
+    return s + '</svg>';
+  }
+
+  let sceneId = null;
   function setWorldColors(world) {
+    const L = LANDS[world.id];
     stage.style.setProperty('--world', world.color);
     stage.style.setProperty('--world-tint', world.tint);
+    stage.style.setProperty('--world-bright', L.bright);
+    if (sceneId !== world.id) { sceneId = world.id; $('#scene').innerHTML = sceneMarkup(world.id); }
+  }
+
+  /* ---------- Effects: sparks, rings and confetti on a canvas over the stage ---------- */
+  const fx = { ctx: null, parts: [], dirty: false };
+  const CONFETTI = ['#ffc93c', '#ffffff', '#ff6f91', '#5ee6a8', '#6db6ff'];
+  function fxColor() { return LANDS[C.WORLDS[worldIndex].id].bright; }
+  function fxBurst(x, y, color, count, power) {
+    if (calm) return;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, v = power * (0.35 + Math.random() * 0.65);
+      fx.parts.push({ kind: 0, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * 0.25, life: 0, max: 0.45 + Math.random() * 0.35, size: 2.5 + Math.random() * 3.5, color: i % 3 ? color : '#fff' });
+    }
+    fx.parts.push({ kind: 2, x, y, life: 0, max: 0.4, size: power * 0.22, color });
+  }
+  function fxConfetti(count) {
+    if (calm) return;
+    for (let i = 0; i < count; i++) {
+      fx.parts.push({ kind: 1, x: Math.random() * 1024, y: -20 - Math.random() * 260, vx: (Math.random() - 0.5) * 120, vy: 170 + Math.random() * 260, life: 0, max: 4.2,
+        size: 7 + Math.random() * 7, rot: Math.random() * 6.3, spin: (Math.random() - 0.5) * 12, color: CONFETTI[i % CONFETTI.length] });
+    }
+  }
+  function fxFrame(dt) {
+    if (!fx.parts.length && !fx.dirty) return;
+    const g = fx.ctx || (fx.ctx = $('#fx').getContext('2d'));
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    g.clearRect(0, 0, 1024, 768);
+    fx.dirty = fx.parts.length > 0;
+    fx.parts = fx.parts.filter(p => {
+      p.life += dt;
+      if (p.life >= p.max || p.y > 800) return false;
+      const k = 1 - p.life / p.max;
+      if (p.kind === 2) {
+        g.globalAlpha = k; g.strokeStyle = p.color; g.lineWidth = 5 * k + 1;
+        g.beginPath(); g.arc(p.x, p.y, p.size * (0.4 + (1 - k) * 1.6), 0, 6.3); g.stroke();
+        return true;
+      }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.kind === 0) {
+        p.vy += 520 * dt; p.vx *= 0.985;
+        g.globalAlpha = k; g.fillStyle = p.color;
+        g.beginPath(); g.arc(p.x, p.y, p.size * (0.4 + k * 0.6), 0, 6.3); g.fill();
+      } else {
+        p.rot += p.spin * dt; p.vx += Math.sin(p.life * 5 + p.rot) * 6;
+        g.globalAlpha = Math.min(1, k * 4); g.fillStyle = p.color;
+        g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(1, Math.cos(p.life * 7 + p.rot));
+        g.fillRect(-p.size / 2, -p.size / 3, p.size, p.size / 1.5); g.restore();
+      }
+      return true;
+    });
+    g.globalAlpha = 1;
+  }
+  /* Where an element sits on the 1024 x 768 stage, whatever the screen size. */
+  function stagePoint(el) {
+    const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect(), k = s.width / 1024 || 1;
+    return { x: (r.left + r.width / 2 - s.left) / k, y: (r.top + r.height / 2 - s.top) / k };
+  }
+  function again(el, cls) { el.classList.remove(cls); void el.getBoundingClientRect(); el.classList.add(cls); }
+
+  /* A right note: sparks where it sits on the staff and a flash on the line. */
+  function hitFx(index) {
+    const el = $('#staff .n[data-i="' + index + '"]');
+    if (el && !calm) { const p = stagePoint(el); fxBurst(p.x, p.y, fxColor(), 14, 230); }
+    again($('.staff-card'), 'hit');
+  }
+  function showCombo(n) {
+    const el = $('#combo');
+    if (n < 3) { el.hidden = true; return; }
+    el.hidden = false;
+    $('b', el).textContent = n;
+    el.className = 'combo' + (n >= 20 ? ' blaze' : n >= 10 ? ' hot' : '');
+    again(el, 'pop');
   }
 
   /* Keep the iPad awake while playing from a MIDI keyboard (no screen touches). */
@@ -103,7 +257,7 @@
       let tally;
       if (open) tally = '<span class="star">★</span> ' + Store.worldStars(w) + '/' + (w.levels.length * 3) + (crowns ? ' &nbsp;·&nbsp; ' + crowns + (crowns === 1 ? ' crown' : ' crowns') : '');
       else { const prev = C.WORLDS[wi - 1]; tally = 'Opens after “' + esc(prev.levels[prev.levels.length - 1].title) + '”'; }
-      return '<button class="world-tab' + (wi === worldIndex ? ' selected' : '') + (open ? '' : ' locked') + '" data-wi="' + wi + '" style="--world:' + w.color + ';--world-tint:' + w.tint + '">' +
+      return '<button class="world-tab' + (wi === worldIndex ? ' selected' : '') + (open ? '' : ' locked') + '" data-wi="' + wi + '" style="--world:' + w.color + ';--world-tint:' + w.tint + ';--world-bright:' + LANDS[w.id].bright + '">' +
         PA.Staff.keySignature(w, 7.2) +
         '<div><h3>' + esc(w.name) + '</h3><div class="land">' + esc(w.land) + '</div><div class="tally">' + tally + '</div></div></button>';
     }).join('');
@@ -125,11 +279,16 @@
     const a = pts[0], b = pts[perRow - 1], c = pts[perRow], d = pts[pts.length - 1];
     const path = 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y + ' C' + (b.x + 130) + ' ' + b.y + ' ' + (c.x + 130) + ' ' + c.y + ' ' + c.x + ' ' + c.y + ' L' + d.x + ' ' + d.y;
     const front = Store.frontier(worldIndex);
+    // The stretch of road already travelled glows gold.
+    const reach = Store.isWorldOpen(worldIndex) ? (front < 0 || front == null ? pts.length - 1 : front) : -1;
+    const p = pts[Math.max(0, reach)];
+    const lit = reach < 1 ? '' : reach < perRow ? 'M' + a.x + ' ' + a.y + ' L' + p.x + ' ' + p.y
+      : 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y + ' C' + (b.x + 130) + ' ' + b.y + ' ' + (c.x + 130) + ' ' + c.y + ' ' + c.x + ' ' + c.y + ' L' + p.x + ' ' + p.y;
     const nodes = world.levels.map((level, li) => {
       const open = Store.isLevelOpen(worldIndex, li), r = Store.rec(level.id);
       const cls = !open ? 'locked' : r.stars ? 'done' : '';
       const stars = [1, 2, 3].map(n => '<span' + (r.stars >= n ? ' class="got"' : '') + '>★</span>').join('');
-      return '<button class="node ' + cls + (li === front ? ' next' : '') + '" data-li="' + li + '" style="left:' + pts[li].x + 'px;top:' + pts[li].y + 'px" aria-label="' + esc(level.title) + (open ? '' : ' (locked)') + '">' +
+      return '<button class="node ' + cls + (li === front ? ' next' : '') + (level.kind === 'quest' ? ' boss' : '') + '" data-li="' + li + '" style="left:' + pts[li].x + 'px;top:' + pts[li].y + 'px;animation-delay:' + (li * 45) + 'ms" aria-label="' + esc(level.title) + (open ? '' : ' (locked)') + '">' +
         '<span class="node-kind">' + KIND[level.kind] + '</span>' +
         '<span class="node-disc">' + (open ? li + 1 : LOCK) + (r.crown ? '<span class="crown c' + r.crown + '">' + CROWN + '</span>' : '') + '</span>' +
         '<span class="node-title">' + esc(level.title) + '</span>' +
@@ -137,7 +296,7 @@
     }).join('');
     $('#trail').innerHTML =
       '<div class="trail-head"><h2>' + esc(world.land) + '</h2><p>' + esc(world.name) + '. ' + esc(world.blurb) + '</p></div>' +
-      '<svg class="trail-path" viewBox="0 0 1024 560" aria-hidden="true"><path class="road" d="' + path + '"/><path class="dash" d="' + path + '"/></svg>' + nodes;
+      '<svg class="trail-path" viewBox="0 0 1024 560" aria-hidden="true"><path class="road" d="' + path + '"/><path class="dash" d="' + path + '"/>' + (lit ? '<path class="lit" d="' + lit + '"/>' : '') + '</svg>' + nodes;
   }
 
   function onWorldTab(wi) {
@@ -201,6 +360,7 @@
     playKeys.allUp();
     playKeys.hint(null);
     $('#countin').hidden = true;
+    showCombo(0);
     play.beat = null;
     play.listen = null;
     $('#btn-listen span').textContent = 'Listen first';
@@ -225,7 +385,8 @@
   function updateMeters() {
     const s = play.session;
     $('#meter-count').textContent = s.at + ' / ' + s.total + ' notes';
-    $('#meter-streak').textContent = s.combo >= 3 ? s.combo + ' in a row' : '';
+    $('#meter-streak').textContent = '';
+    showCombo(s.combo);
     $('#meter-bar').style.width = (s.total ? s.at / s.total * 100 : 0) + '%';
   }
 
@@ -263,6 +424,7 @@
     }
     playKeys.down(midi, 'ok');
     play.staff.mark(res.note.index, res.clean ? 'done' : 'slip');
+    hitFx(res.note.index);
     if (!play.started) {
       play.started = true;
       if (play.level.fingers !== 'all') playKeys.setFingers(null);
@@ -346,10 +508,15 @@
       B.nextClick++;
     }
     const ci = $('#countin');
-    if (beat < 0) { ci.hidden = false; ci.textContent = Math.min(B.countIn, Math.max(1, Math.floor(beat + B.countIn) + 1)); }
-    else ci.hidden = true;
+    if (beat < 0) {
+      const count = Math.min(B.countIn, Math.max(1, Math.floor(beat + B.countIn) + 1));
+      ci.hidden = false;
+      if (B.shown !== count) { B.shown = count; ci.textContent = count; again(ci, 'pop'); }
+    } else ci.hidden = true;
     play.staff.jump(play.staff.xAtBeat(beat));
-    S.sweep(t).forEach(n => play.staff.mark(n.index, 'miss'));
+    const missed = S.sweep(t);
+    missed.forEach(n => play.staff.mark(n.index, 'miss'));
+    if (missed.length) showCombo(0);
     if (!B.done && beat >= S.endBeat + 0.5) { B.done = true; finishBeat(); }
   }
 
@@ -357,9 +524,11 @@
     const B = play.beat;
     if (!B || B.done) return;
     const res = B.session.press(midi, now() - B.t0);
-    if (res.type === 'extra') { playKeys.down(midi, 'bad'); return; }
+    if (res.type === 'extra') { playKeys.down(midi, 'bad'); showCombo(0); return; }
     playKeys.down(midi, 'ok');
     play.staff.mark(res.note.index, 'done');
+    hitFx(res.note.index);
+    showCombo(B.session.combo);
     $('#meter-count').textContent = B.session.hits + ' / ' + B.session.total + ' on the beat';
     $('#meter-bar').style.width = (B.session.hits / B.session.total * 100) + '%';
   }
@@ -399,12 +568,34 @@
   function showPracticeResult(s) {
     const clean = s.total - s.slips;
     openModal(
-      '<div class="result"><h2>' + (s.slips === 0 ? 'Every note right!' : 'You reached the end!') + '</h2>' +
+      '<div class="result' + (s.slips === 0 ? ' win' : '') + '"><h2>' + (s.slips === 0 ? 'Every note right!' : 'You reached the end!') + '</h2>' +
       '<p class="sub">' + clean + ' of ' + s.total + ' notes right the first time</p>' +
       '<p class="note-line">Note By Note is for learning the notes, so nothing is recorded.<br>Play in Time to earn your grade, stars and crowns.</p></div>' +
       '<div class="modal-actions"><button class="btn" data-act="map">Map</button><button class="btn" data-act="again">Note By Note again</button>' +
       '<button class="btn primary" data-act="beat" data-tempo="' + play.tempo + '">Play in Time</button></div>',
       { sticky: true });
+    if (s.slips === 0) fxConfetti(50);
+  }
+
+  /* Stars land one by one, each with a burst; the grade counts up. */
+  function celebrate(res) {
+    if (calm) return;
+    const m = $('#modal');
+    $$('.big-stars svg.got', m).forEach((el, i) => setTimeout(() => {
+      if (!el.isConnected) return;
+      const p = stagePoint(el);
+      fxBurst(p.x, p.y, '#ffc93c', 22, 300);
+      Audio.sparkle(i);
+    }, 420 + i * 300));
+    if (res.won) setTimeout(() => { const el = $('.big-crown.won', m); if (el) { const p = stagePoint(el); fxBurst(p.x, p.y, '#ffc93c', 30, 340); } }, 1300);
+    if (res.stars) fxConfetti(res.stars === 3 || res.newCrown ? 170 : res.stars === 2 ? 90 : 40);
+    const b = $('.grade b', m), t0 = now();
+    (function tick() {
+      if (!b.isConnected) return;
+      const k = Math.min(1, (now() - t0) / 0.9);
+      b.textContent = Math.round(res.grade * (1 - Math.pow(1 - k, 3))) + '%';
+      if (k < 1) requestAnimationFrame(tick);
+    })();
   }
 
   function showBeatResult(res, S, tempo) {
@@ -416,7 +607,7 @@
       : tempo < 3 ? 'Ready for the ' + TEMPO[tempo + 1].name.toLowerCase() + ' tempo?' : 'Top marks at the fastest tempo. Superb.';
     const next = nextOpen();
     openModal(
-      '<div class="result"><h2>' + title + '</h2><p class="sub">' + S.hits + ' of ' + S.total + ' notes on the beat at ' + T.bpm + ' beats a minute' +
+      '<div class="result' + (res.stars ? ' win' : '') + '"><h2>' + title + '</h2><p class="sub">' + S.hits + ' of ' + S.total + ' notes on the beat at ' + T.bpm + ' beats a minute' +
       (S.extras ? ', ' + S.extras + (S.extras === 1 ? ' stray note' : ' stray notes') : '') + '</p>' +
       '<div class="big-stars compact">' + [1, 2, 3].map(n => STAR.replace('<svg', '<svg' + (res.stars >= n ? ' class="got"' : ''))).join('') + '</div>' +
       '<div class="grade-row"><div class="big-crown' + (res.won ? ' won c' + tempo : '') + '">' + CROWN + '</div>' +
@@ -427,6 +618,7 @@
       (next ? '<button class="btn" data-act="map">Map</button><button class="btn primary" data-act="next">Next exercise</button>'
         : '<button class="btn primary" data-act="map">Back to the map</button>') + '</div>',
       { sticky: true });
+    celebrate(res);
   }
 
   function backToMap() {
@@ -548,6 +740,7 @@
       else if (play.mode === 'beat' && play.beat) frameBeat();
       else play.staff.update(dt);
     }
+    fxFrame(dt);
     requestAnimationFrame(frame);
   }
 

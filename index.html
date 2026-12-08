@@ -9,23 +9,24 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Piano Quest">
-<meta name="theme-color" content="#131836">
+<meta name="theme-color" content="#05071a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Nunito:wght@700;800;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Cinzel:wght@700;900&family=Nunito:wght@700;800;900&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <!-- app:start -->
 <div id="viewport"><div id="fit">
 <main id="stage">
+  <div id="scene" aria-hidden="true"></div>
 
   <section class="screen" id="screen-map">
     <header class="map-top">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 52 52" aria-hidden="true">
-          <rect x="1" y="1" width="50" height="50" rx="13" fill="#1b2150"/>
+          <rect x="1" y="1" width="50" height="50" rx="13" fill="#1b2150" stroke="#ffc93c" stroke-width="2"/>
           <rect x="8" y="10" width="10" height="32" rx="2.5" fill="#fff"/><rect x="21" y="10" width="10" height="32" rx="2.5" fill="#fff"/><rect x="34" y="10" width="10" height="32" rx="2.5" fill="#fff"/>
           <rect x="15.5" y="10" width="8" height="19" rx="2" fill="#f28c0f"/><rect x="28.5" y="10" width="8" height="19" rx="2" fill="#2b7fe0"/>
         </svg>
@@ -72,6 +73,7 @@
       <button class="btn" id="btn-listen"><svg viewBox="0 0 20 20"><path d="M6 3.5v13l10-6.5z"/></svg><span>Listen first</span></button>
       <button class="btn mode" id="btn-note"><svg viewBox="0 0 20 20"><path d="M11.2 2h1.6v10.9a3.4 2.7 0 1 1-1.6-2.3z"/></svg>Note By Note</button>
       <button class="btn mode" id="btn-time"><svg viewBox="0 0 20 20"><path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm-.9 1.8h1.8v3.8l2.7 1.7-.9 1.5-3.6-2.2z"/></svg>Play in Time</button>
+      <div class="combo" id="combo" hidden><b></b><small>in a row</small></div>
       <div class="tempo-group" id="tempo-group" role="group" aria-label="Tempo for Play in Time">
         <div class="label">Tempo</div>
         <button class="btn" data-tempo="1"><i></i><span>Slow<small></small></span></button>
@@ -101,6 +103,7 @@
 
   <div class="overlay" id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
   <div class="toast" id="toast" hidden role="status"></div>
+  <canvas id="fx" width="2048" height="1536" aria-hidden="true"></canvas>
 </main>
 </div></div>
 <!-- app:end -->
